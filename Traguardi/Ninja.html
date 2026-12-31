@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Traguardo NINJA - Ninja Rabbit</title>
+<style>
+  body { margin: 0; background: #14101f; color: #fff; font-family: Arial, sans-serif; text-align: center; }
+  canvas { display: block; margin: 12px auto; max-width: 96vw; height: auto; border: 3px solid #ffd23f; border-radius: 6px; }
+  .barra { margin: 8px auto 16px; }
+  input { font-size: 18px; padding: 6px 10px; border-radius: 6px; border: 2px solid #ffd23f; width: 240px; }
+  button { font-size: 18px; padding: 8px 16px; margin-left: 8px; border: 0; border-radius: 6px; background: #ffd23f; font-weight: bold; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="barra">
+  <label>Scrivi il tuo nome: <input id="nome" maxlength="20" placeholder="Il tuo nome"></label>
+  <button id="scarica">Salva come immagine</button>
+</div>
+<canvas id="c" width="800" height="560"></canvas>
+<script>
+const c = document.getElementById('c'), ctx = c.getContext('2d'), W = 800, H = 560;
+
+function stella(x, y, R, r, col) {
+  ctx.fillStyle = col; ctx.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI/2 + i*Math.PI/5, q = i % 2 ? r : R; ctx.lineTo(x + Math.cos(a)*q, y + Math.sin(a)*q); }
+  ctx.closePath(); ctx.fill();
+}
+
+function coniglio(x, y, s) {                       // il coniglio ninja
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = '#f4f4f4';
+  ctx.beginPath(); ctx.ellipse(-14, -62, 8, 26, -0.15, 0, 7); ctx.ellipse(14, -62, 8, 26, 0.15, 0, 7); ctx.fill();   // orecchie
+  ctx.fillStyle = '#f7a8c0'; ctx.beginPath(); ctx.ellipse(-14, -60, 3.5, 18, -0.15, 0, 7); ctx.ellipse(14, -60, 3.5, 18, 0.15, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(0, -18, 30, 0, 7); ctx.fill();                                   // testa
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(-31, -34, 62, 11);                                                           // fascia ninja
+  ctx.fillRect(26, -33, 22, 5); ctx.fillRect(28, -26, 20, 5);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-11, -17, 5.5, 0, 7); ctx.arc(11, -17, 5.5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-10, -17, 2.6, 0, 7); ctx.arc(12, -17, 2.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f7a8c0'; ctx.beginPath(); ctx.arc(0, -7, 3.5, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(-5, 0); ctx.moveTo(0, -4); ctx.lineTo(5, 0); ctx.stroke();
+  ctx.fillStyle = '#2b2b3a'; ctx.fillRect(-24, 12, 48, 40);                                                            // corpo ninja
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(-24, 30, 48, 6);
+  ctx.restore();
+}
+
+function disegna() {
+  const nome = document.getElementById('nome').value.trim();
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1a1340'); g.addColorStop(1, '#3a1d5e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 6; ctx.strokeRect(18, 18, W - 36, H - 36);
+  ctx.lineWidth = 2; ctx.strokeRect(30, 30, W - 60, H - 60);
+  for (const [x, y] of [[60, 60], [W - 60, 60], [60, H - 60], [W - 60, H - 60]]) stella(x, y, 16, 7, '#ffd23f');
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 22px Arial'; ctx.fillText('NINJA RABBIT', W/2, 78);
+  ctx.fillStyle = '#ffffff'; ctx.font = '20px Arial'; ctx.fillText('Traguardo ottenuto', W/2, 112);
+  ctx.shadowColor = '#ff9d00'; ctx.shadowBlur = 24; ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 92px Arial';
+  ctx.fillText('NINJA', W/2, 215); ctx.shadowBlur = 0;
+  coniglio(W/2, 330, 1.7);
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px Arial';
+  ctx.fillText(nome || 'Il Coniglio Ninja', W/2, 438);
+  ctx.fillStyle = '#c9b8ff'; ctx.font = '18px Arial';
+  ctx.fillText('ha completato la Pagina 1: tutti i 7 livelli!', W/2, 472);
+  ctx.fillStyle = '#9aa0c8'; ctx.font = '14px Arial';
+  ctx.fillText('Bosco \u2022 Montagna \u2022 Vulcano \u2022 Mare \u2022 Deserto \u2022 Citt\u00e0 \u2022 Guerra', W/2, 500);
+  for (let i = 0; i < 5; i++) stella(W/2 - 80 + i*40, 524, 10, 4.5, '#ffd23f');
+  ctx.textAlign = 'left';
+}
+
+document.getElementById('nome').addEventListener('input', disegna);
+document.getElementById('scarica').addEventListener('click', () => {
+  const a = document.createElement('a'); a.download = 'traguardo-ninja.png'; a.href = c.toDataURL('image/png'); a.click();
+});
+disegna();
+</script>
+</body>
+</html>

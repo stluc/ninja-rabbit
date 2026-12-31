@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Ninja Rabbit - Livello 9</title>
+<style>
+  body { margin:0; background:#0b140e; display:flex; justify-content:center; align-items:center; height:100vh; font-family:Arial,sans-serif; }
+  canvas { border:3px solid #9bd66b; border-radius:8px; }
+</style>
+</head>
+<body>
+<canvas id="gioco" width="640" height="480"></canvas>
+<script>
+// ===== LIVELLO 9: qui puoi cambiare numeri e testi. Il resto del gioco è in motore.js =====
+// ---------- Regole del gioco (puoi cambiarle qui) ----------
+const TURBO = 1.3;                 // nemici e boss pi\u00f9 veloci: 1 = normale, 1.5 = velocissimi
+const PW = 22, PH = 28;           // dimensioni del coniglio
+const G = 0.5, SPD = 2.6, SALTO = 11.5, MAXV = 13;
+const LIVELLO_NUM = 9;            // numero di questo livello
+const CUORE_DAL_LIVELLO = 13;      // da questo livello cadono i cuori
+const CUORE_OGNI = 2;              // un cuore ogni 2 ondate sconfitte
+const CUORE_VITE = 2;              // quante vite ridà
+const COYOTE = 10;                 // coyote time: fotogrammi in cui puoi saltare appena sceso dal bordo
+const BUFFER_SALTO = 9;            // jump buffering: se premi un attimo prima di atterrare, salti lo stesso
+const GITTATA = 220;               // quanto lontano arriva lo shuriken
+const QUANTI_MINIONS = Math.ceil(LIVELLO_NUM / 2);   // quanti minions in tutto
+const ONDATE = Math.ceil(QUANTI_MINIONS / 3);      // arrivano a ondate, tre alla volta
+const DURATA_FRASE = 1800;         // millisecondi per ogni frase (INVIO = salta il dialogo)
+const DIALOGHI = [[["Capitano Pirata", "Ciurma, prendete il coniglio!"], ["Pirata", "Arrr, capitano!"]], [["Capitano Pirata", "Altri tre sul ponte!"], ["Pirata", "Arrr! Eccoci!"]], [["Capitano Pirata", "Ultimi marinai!"], ["Pirata", "Io soffro il mal di mare..."]]];
+let barraSalute = 1;                 // la barra della salute (si muove piano)
+const VITE_MAX = Math.min(10, 5 + Math.floor((LIVELLO_NUM - 1) / 2));   // cuori del ninja: 1 in più ogni 2 livelli, al massimo 10
+const VEL_GUFO = 1.2 * TURBO;             // velocit\u00e0 di volo del gufo (pi\u00f9 basso = pi\u00f9 lento)
+const VEL_YETI = 1.1 * TURBO;             // velocit\u00e0 dello yeti
+const SERPENTE_HP = 2;            // shuriken per sconfiggere un serpente
+const PUPAZZO_HP = 2;             // shuriken per sconfiggere un pupazzo di neve
+const VEL_SERPENTE = 0.5 * TURBO;         // velocit\u00e0 dei serpenti
+const VEL_PUPAZZO = 0.45 * TURBO;         // velocit\u00e0 dei pupazzi di neve
+const SLIME_HP = 2;               // shuriken per sconfiggere uno slime
+const VEL_SLIME = 1.0 * TURBO;            // velocit\u00e0 orizzontale degli slime mentre saltano
+const VEL_DRAGO = 1.2 * TURBO;            // velocit\u00e0 di volo del drago
+const GRANCHIO_HP = 2;            // shuriken per sconfiggere un granchio
+const VEL_GRANCHIO = 0.6 * TURBO;         // velocit\u00e0 dei granchi
+const VEL_PIOVRA = 1.0 * TURBO;           // velocit\u00e0 della piovra gigante
+const SCORPIONE_HP = 2;            // shuriken per sconfiggere uno scorpione
+const VEL_SCORPIONE = 1.6 * TURBO;        // velocit\u00e0 dello scorpione quando scatta
+const VEL_CAMMELLO = 0.8 * TURBO;         // velocit\u00e0 del cammello
+const PIRATA_HP = 2;               // shuriken per sconfiggere un pirata
+const VEL_PIRATA = 0.8 * TURBO;           // velocit\u00e0 dei pirati
+const VEL_CAPITANO = 0.7 * TURBO;         // velocit\u00e0 del capitano
+const FANTASMA_HP = 2;             // shuriken per sconfiggere un fantasma
+const VEL_FANTASMA = 0.7 * TURBO;         // velocit\u00e0 dei fantasmi
+const SOLDATO_HP = 2;              // shuriken per sconfiggere un soldato
+const VEL_SOLDATO = 0.8 * TURBO;          // velocit\u00e0 dei soldati
+const ROBOT_HP = 2;                // shuriken per sconfiggere un robot
+const VEL_ROBOT = 0.7 * TURBO;            // velocit\u00e0 dei robot
+const VEL_GIGANTE = 0.7 * TURBO;          // velocit\u00e0 del robot gigante
+const PAUSA_DANNO = 1300;         // millisecondi di invincibilit\u00e0 dopo un colpo
+const VEL_FUOCO = 2.5;
+const PIOVRA_ALTO = 80, PIOVRA_SPAZIO = 110;   // a che altezza nuota la piovra
+const DRAGO_ALTO = 60;             // a che altezza vola il drago
+const RE_BERSAGLIO = 44;           // quanto \u00e8 facile colpire il Fantasma Re
+const DRAGO_ENTRA = 110, PIOVRA_ENTRA = 120;   // dove vanno appena entrano
+const PIOVRA_RISALE = 100;         // fin dove risale dopo il tuffo
+
+// ---------- I due scenari ----------
+const SCENARI = [
+  { nome: "Capitano Pirata", inverno: false, pirati: true,
+    nemico: 'pirata', nomeNemici: 'Pirati',
+    boss: 'capitano', nomeBoss: 'Capitano Pirata', bossHp: 15, coloreCuori: '#ff5a4d', messaggioBoss: 'Arriva il Capitano Pirata col cannone!',
+    piattaforme: [
+      {x:0, y:440, w:640, suolo:true},
+      {x:40, y:370, w:120}, {x:250, y:320, w:110}, {x:470, y:370, w:130},
+      {x:140, y:240, w:90}, {x:410, y:230, w:100}
+    ],
+    nemiciDef: [ {y:440, min:120, max:280}, {y:440, min:310, max:460}, {y:440, min:480, max:620} ] }
+];
+
+// ---------- La musica del boss: i numeri sono note, 0 = silenzio ----------
+const MUSICA_BOSS = {"bpm": 119, "melTipo": "square", "volMel": 0.045, "melLunga": 1.6, "bassoTipo": "triangle", "volBasso": 0.12, "bassoLungo": 3, "batteria": true, "mel": [66, 0, 69, 0, 73, 0, 78, 0, 73, 0, 69, 0, 76, 0, 74, 0], "basso": [42, 0, 0, 0, 49, 0, 0, 0, 49, 0, 0, 0, 52, 0, 0, 0]};;
+
+// ---------- I testi delle schermate ----------
+function schermataTitolo() {
+  schermata("Livello 9: Capitano Pirata", [
+      'Il coniglio \u00e8 stato curato: cuori al massimo!',
+      'Sconfiggi ' + QUANTI_MINIONS + ' pirati che pattugliano la spiaggia,',
+      'poi affronta il Capitano: salta le palle di cannone!'
+    ], '#ffd27a', 'Premi INVIO per cominciare');
+}
+function schermataPassaggio() {
+  schermata('Livello 9 completato!', [
+    'Il Capitano Pirata \u00e8 sconfitto e il tesoro \u00e8 al sicuro.',
+    'Il coniglio \u00e8 stato curato: cuori al massimo!',
+    'Ora ti teletrasporto al livello 10: il mondo di caramelle.',
+    'Punti: ' + punteggio + '   (record: ' + progressi.punti[8] + ')'
+  ], '#7dff9b', 'Premi INVIO per il teletrasporto');
+}
+function schermataVinto() {
+  schermata('Hai completato Coniglio Ninja!', ['Il Capitano Pirata \u00e8 sconfitto e il tesoro \u00e8 al sicuro.', 'Tutti e 9 i mondi del Coniglio Ninja sono salvi!',
+    'Punti: ' + punteggio + '   Totale: ' + progressi.punti.reduce((a, b) => a + b, 0)], '#7dff9b', 'Premi INVIO per tornare al titolo');
+}
+</script>
+<script src="motore.js"></script>
+</body>
+</html>
