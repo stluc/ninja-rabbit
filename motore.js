@@ -282,7 +282,7 @@ function caricaScenario(n) {
   tempoInizio = performance.now(); cuoriPersi = 0; prossimoBattito = 0; scintille = []; scossaFino = 0; cuoriCaduti = []; ultimaOndataCuore = 0;
   px = 60; py = 440 - PH; vy = 0; onGround = true; airOk = true; coyote = 0; dir = 1; accovacciato = false;
   vite = VITE_MAX; invincibileFino = 0; punteggio = 0;
-  shuriken = []; piume = []; palle = [];
+  shuriken = []; piume = []; palle = []; colpoAlto = null; prossimoColpoAlto = 0;
   const t = performance.now();
   nemici = []; ondata = 1; inDialogo = true; dialogoInizio = t; memoriaSalto = 0;
   boss = { tipo: sc.boss, x: sc.boss === 'gufo' ? 320 : W + 50, y: sc.boss === 'gufo' ? 90 : 440,
@@ -458,6 +458,44 @@ function scoppia(x, y, quante) {
     const a = Math.random()*Math.PI*2, v = 0.05 + Math.random()*0.16;
     scintille.push({ x, y, vx: Math.cos(a)*v, vy: Math.sin(a)*v - 0.08, t0: ora, vita: 350 + Math.random()*300, colore: ['#ffd23f', '#ff8a1f', '#ffffff'][i % 3] });
   }
+}
+// ---------- Il colpo alto: tutti i boss, anche quelli dei livelli nuovi ----------
+// Prima lampeggia l'avviso sul bordo, poi il colpo vola all'altezza della testa: abbassati (o saltalo).
+const Y_COLPO_ALTO = 414, AVVISO_COLPO = 900, VEL_COLPO_ALTO = 6;
+const PRIMO_COLPO_ALTO = 6000, OGNI_COLPO_ALTO = Math.max(5000, 8000 - LIVELLO_NUM * 100);
+let colpoAlto = null, prossimoColpoAlto = 0;          // prossimoColpoAlto = 0: l'orologio deve ancora partire
+function aggiornaColpoAlto(t) {
+  if (!boss.attivo || boss.hp <= 0 || inDialogo) { colpoAlto = null; prossimoColpoAlto = 0; return; }
+  if (!prossimoColpoAlto) prossimoColpoAlto = t + PRIMO_COLPO_ALTO;
+  const c = colpoAlto;
+  if (!c) {
+    if (t < prossimoColpoAlto) return;
+    const daDestra = px + PW/2 < W/2;                  // arriva dal lato più lontano, così fai in tempo
+    colpoAlto = { x: daDestra ? W + 10 : -10, vx: daDestra ? -VEL_COLPO_ALTO : VEL_COLPO_ALTO, parte: t + AVVISO_COLPO };
+    tono(880, 880, 0.12, 'square', 0.1, 0); tono(880, 880, 0.12, 'square', 0.1, 0.25);
+    return;
+  }
+  if (t < c.parte) return;
+  c.x += c.vx;
+  if (Math.abs(c.x - (px + PW/2)) < 14 && !accovacciato && py < Y_COLPO_ALTO + 6 && py + PH > Y_COLPO_ALTO - 6)
+    hurt(t, 'Ahi! Il colpo alto! Abbassati con ↓');
+  if (c.x < -20 || c.x > W + 20) { colpoAlto = null; prossimoColpoAlto = t + OGNI_COLPO_ALTO; }
+}
+function disegnaColpoAlto(t) {
+  const c = colpoAlto;
+  if (!c || stato !== 'gioco') return;
+  if (t < c.parte) {                                    // avviso sul bordo, da dove arriverà
+    const x = c.vx < 0 ? W - 34 : 34, acceso = Math.floor(t / 150) % 2 === 0;
+    ctx.fillStyle = acceso ? '#ff3b30' : '#ffd23f'; ctx.beginPath(); ctx.arc(x, Y_COLPO_ALTO, 16, 0, 7); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.font = 'bold 22px Arial'; ctx.textAlign = 'center'; ctx.fillText('!', x, Y_COLPO_ALTO + 8);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 4; ctx.font = 'bold 15px Arial';
+    ctx.strokeText('GIÙ!', x, Y_COLPO_ALTO - 24); ctx.fillText('GIÙ!', x, Y_COLPO_ALTO - 24); ctx.textAlign = 'left';
+    return;
+  }
+  const coda = c.vx < 0 ? 1 : -1;
+  ctx.fillStyle = 'rgba(255,138,31,0.5)'; ctx.beginPath(); ctx.moveTo(c.x, Y_COLPO_ALTO - 7); ctx.lineTo(c.x + coda * 34, Y_COLPO_ALTO); ctx.lineTo(c.x, Y_COLPO_ALTO + 7); ctx.fill();
+  ctx.fillStyle = '#ff3b30'; ctx.beginPath(); ctx.arc(c.x, Y_COLPO_ALTO, 8, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(c.x, Y_COLPO_ALTO, 4, 0, 7); ctx.fill();
 }
 function disegnaScintille(t) {
   for (const s of scintille) {
@@ -1117,6 +1155,9 @@ function aggiorna(t) {
   if (memoriaSalto > 0) { memoriaSalto--; if (onGround) { coyote = COYOTE; salta(); } }
 
   if (vite <= FIN_DI_VITA && t >= prossimoBattito) { suonoBattito(); ultimoBattito = t; prossimoBattito = t + OGNI_BATTITO; }
+
+  aggiornaColpoAlto(t);
+  if (stato !== 'gioco') return;
 
   for (const c of cuoriCaduti) {
     c.y = Math.min(422, c.y + 2);                                              // scende piano fino a terra
@@ -2865,6 +2906,7 @@ function disegna(t) {
   ctx.save();
   if (stato === 'gioco' && t < scossaFino) ctx.translate(Math.sin(t*1.7)*4, Math.cos(t*2.3)*3);   // la scossa
   disegnaMondo(t);
+  disegnaColpoAlto(t);
   disegnaScintille(t);
   ctx.restore();
   if (stato === 'gioco' && vite <= FIN_DI_VITA) disegnaPericolo(t);
