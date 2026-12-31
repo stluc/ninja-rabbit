@@ -116,10 +116,10 @@
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev =>
     croce.addEventListener(ev, e => { if (e.pointerId === dito) { dito = null; cammina(0); } }));
 
-  for (const [id, azione] of [['salta', salta], ['lancia', () => lancia()], ['giu', () => lancia(true)]]) {
+  for (const [id, azione] of [['salta', salta], ['lancia', () => lancia(tocco.giu)], ['giu', () => { tocco.giu = true; if (!onGround) lancia(true); }]]) {
     const b = el(id);
     b.addEventListener('pointerdown', () => { b.classList.add('premuto'); if (inPausa) riprendi(); else azione(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => b.classList.remove('premuto')));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { b.classList.remove('premuto'); if (id === 'giu') tocco.giu = false; }));
   }
   el('esci').addEventListener('click', () => esci());
   el('riparti').addEventListener('click', () => { riprendi(); ricomincia(); });

@@ -6,9 +6,10 @@
 const oraVera = performance.now.bind(performance);
 let inPausa = false, inizioPausa = 0, tempoFermo = 0;
 performance.now = () => (inPausa ? inizioPausa : oraVera()) - tempoFermo;
-function mettiPausa() { if (!inPausa) { inizioPausa = oraVera(); inPausa = true; for (const k in tasti) tasti[k] = false; } }
+function mettiPausa() { if (!inPausa) { inizioPausa = oraVera(); inPausa = true; for (const k in tasti) tasti[k] = false; tocco.giu = false; } }
 function riprendi() { if (inPausa) { tempoFermo += oraVera() - inizioPausa; inPausa = false; } }
-const tocco = { attivo: false, sx: 0 };      // comandi da telefono (schermo.js); sx: -1 sinistra, 1 destra
+let accovacciato = false, padGiu = false;   // freccia giù tenuta a terra: il coniglio si abbassa
+const tocco = { attivo: false, sx: 0, giu: false };      // comandi da telefono (schermo.js); sx: -1 sinistra, 1 destra
 const testoTocco = x => !tocco.attivo ? x : x.replace('Premi INVIO o clicca', 'Tocca per riprovare').replace(/Premi (INVIO( \(o A\))?|P)/, 'Tocca');
 const canvas = document.getElementById('gioco');
 const ctx = canvas.getContext('2d');
@@ -279,7 +280,7 @@ function disegnaStoria() {
 function caricaScenario(n) {
   scenario = n; const sc = SCENARI[n]; piatt = sc.piattaforme;
   tempoInizio = performance.now(); cuoriPersi = 0; prossimoBattito = 0; scintille = []; scossaFino = 0; cuoriCaduti = []; ultimaOndataCuore = 0;
-  px = 60; py = 440 - PH; vy = 0; onGround = true; airOk = true; coyote = 0; dir = 1;
+  px = 60; py = 440 - PH; vy = 0; onGround = true; airOk = true; coyote = 0; dir = 1; accovacciato = false;
   vite = VITE_MAX; invincibileFino = 0; punteggio = 0;
   shuriken = []; piume = []; palle = [];
   const t = performance.now();
@@ -349,8 +350,7 @@ window.addEventListener('keydown', e => {
   if (stato === 'gioco' && modo === 'tastiera') {
     tasti[e.key] = true;
     if (e.key === 'ArrowUp' && !e.repeat) salta();
-    if (e.key === '0' && !e.repeat) lancia(tasti['ArrowDown'] && !onGround);
-    if (e.key === 'ArrowDown' && !e.repeat) lancia(true);     // freccia giù in salto
+    if (e.key === '0' && !e.repeat) lancia(tasti['ArrowDown']);     // con ↓ tenuta, in salto, va in giù
   }
 });
 canvas.addEventListener('wheel', e => { if (stato === 'livelli') { e.preventDefault(); cambiaPagina(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
@@ -381,7 +381,7 @@ let pad = { sx: 0 };
 let padPrev = { salto: false, lancio: false, conferma: false, sx: 0 };
 function leggiController() {
   const gp = controllerTrovato();
-  if (!gp) { pad = { sx: 0 }; padPrev = { salto: false, lancio: false, conferma: false, sx: 0 }; return; }
+  if (!gp) { padGiu = false; pad = { sx: 0 }; padPrev = { salto: false, lancio: false, conferma: false, sx: 0 }; return; }
   const b = i => gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5);
   let sx = gp.axes[0] || 0;
   if (Math.abs(sx) < 0.3) sx = 0;
@@ -396,9 +396,8 @@ function leggiController() {
   if (stato === 'gioco') {
     if (modo === 'controller') {
       if (salto && !padPrev.salto) salta();
-      const giu = b(13) || (gp.axes[1] || 0) > 0.5;
-      if (lancio && !padPrev.lancio) lancia(giu && !onGround);
-      if (b(13) && !padPrev.giu) lancia(true);
+      padGiu = b(13) || (gp.axes[1] || 0) > 0.5;
+      if (lancio && !padPrev.lancio) lancia(padGiu);
     }
   } else {
     if (stato === 'scelta' && sx !== 0 && padPrev.sx === 0) cambiaScelta();
@@ -419,16 +418,18 @@ function salta() {
   else if (staAtterrando || !airOk) memoriaSalto = BUFFER_SALTO;           // me lo ricordo per l'atterraggio
   else if (airOk) { vy = -SALTO * 0.85; airOk = false; suonoSalto(); }
 }
-function lancia(giu) {                       // giu = true: lo shuriken va in basso (solo in salto)
-  if (stato !== 'gioco' || (giu && onGround)) return;
+function lancia(giu) {                       // giu = true: in salto lo shuriken va in basso
+  if (stato !== 'gioco') return;
+  giu = giu && !onGround;
   const adesso = performance.now();
   if (adesso - ultimoLancio < 350) return;
   ultimoLancio = adesso;
   if (giu) shuriken.push({ x: px + PW/2, y: py + PH, vx: 0, vy: 8, x0: px + PW/2, y0: py + PH });
-  else shuriken.push({ x: px + PW/2 + dir*14, y: py + PH/2 - 4, vx: dir * 7, x0: px + PW/2 });
+  else shuriken.push({ x: px + PW/2 + dir*14, y: accovacciato ? py + PH - 7 : py + PH/2 - 4, vx: dir * 7, x0: px + PW/2 });
   suonoLancio();
 }
 
+const centroY = () => py + PH/2 + (accovacciato ? 10 : 0);   // abbassato, i colpi alti passano sopra
 function sopra(p) { return px + PW > p.x + 2 && px < p.x + p.w - 2; }
 function dist(ax, ay, bx, by) { return Math.hypot(ax - bx, ay - by); }
 
@@ -519,7 +520,7 @@ function aggiornaGufo(t) {
     g.y -= 1.8;
     if (g.y <= 90) { g.fase = 'volo'; g.prossimoPicchio = t + 3800; }
   }
-  if (dist(g.x, g.y, px + PW/2, py + PH/2) < 34) hurt(t, 'Ahi! Ti ha colpito il gufo!');
+  if (dist(g.x, g.y, px + PW/2, centroY()) < 34) hurt(t, 'Ahi! Ti ha colpito il gufo!');
 }
 
 // ---------- Lo yeti ----------
@@ -557,7 +558,7 @@ function aggiornaReNuvole(t) {
   }
   for (const f of b.fulmini) if (t >= f.t0 && t <= f.fine && Math.abs(centro - f.x) < 16) hurt(t, 'Ahi! Un fulmine del Re delle Nuvole!');
   b.fulmini = b.fulmini.filter(f => t < f.fine + 100);
-  if (dist(b.x, b.y, centro, py + PH/2) < 46) hurt(t, 'Ahi! Ti ha toccato il Re delle Nuvole!');
+  if (dist(b.x, b.y, centro, centroY()) < 46) hurt(t, 'Ahi! Ti ha toccato il Re delle Nuvole!');
 }
 
 // ---------- Il Gorilla Spaziale ----------
@@ -715,7 +716,7 @@ function aggiornaRe(t) {
     for (const da of [-0.4, 0, 0.4]) palle.push({ x: ox, y: oy, vx: Math.cos(base + da) * 2.3, vy: Math.sin(base + da) * 2.3, spettro: true });
     b.mira = 0; b.prossimaPalla = t + 2100 + Math.random()*700;
   }
-  if (b.alfa > 0.6 && dist(b.x, b.y, centro, py + PH/2) < 34) hurt(t, 'Uh! Ti ha toccato il Fantasma Re!');
+  if (b.alfa > 0.6 && dist(b.x, b.y, centro, centroY()) < 34) hurt(t, 'Uh! Ti ha toccato il Fantasma Re!');
 }
 
 // ---------- Il mago cattivo ----------
@@ -800,7 +801,7 @@ function aggiornaPiovra(t) {
     if (b.y <= PIOVRA_RISALE) { b.fase = 'volo'; b.prossimoPicchio = t + 5500; }
   }
   b.dir = centro < b.x ? -1 : 1;
-  if (dist(b.x, b.y, centro, py + PH/2) < 46) hurt(t, 'Ahi! Ti ha colpito la piovra!');
+  if (dist(b.x, b.y, centro, centroY()) < 46) hurt(t, 'Ahi! Ti ha colpito la piovra!');
 }
 
 // ---------- Il drago ----------
@@ -816,7 +817,7 @@ function aggiornaDrago(t) {
     palle.push({ x: ox, y: oy, vx: ddx/dd * VEL_FUOCO, vy: ddy/dd * VEL_FUOCO, fuoco: true });
     b.prossimaPalla = t + 2200 + Math.random()*900;
   }
-  if (dist(b.x, b.y, centro, py + PH/2) < 38) hurt(t, 'Ahi! Ti ha colpito il drago!');
+  if (dist(b.x, b.y, centro, centroY()) < 38) hurt(t, 'Ahi! Ti ha colpito il drago!');
 }
 
 // ---------- Alberto15 ----------
@@ -838,7 +839,7 @@ function aggiornaAlberto(t) {
   }
   for (const c of b.cappelli) {
     c.x += c.vx; c.y += c.vy;
-    if (dist(c.x, c.y, centro, py + PH/2) < 18) { c.preso = true; hurt(t, 'Ahi! Il cappello di Alberto15!'); }
+    if (dist(c.x, c.y, centro, centroY()) < 18) { c.preso = true; hurt(t, 'Ahi! Il cappello di Alberto15!'); }
   }
   b.cappelli = b.cappelli.filter(c => !c.preso && c.x > -30 && c.x < W + 30 && c.y > -30 && c.y < 460);
   if (Math.abs(centro - b.x) < 30 && py + PH > b.y - 100 && py < b.y) hurt(t, 'Ahi! Ti ha toccato Alberto15!');
@@ -891,7 +892,7 @@ function aggiornaPagey(t) {
   }
   for (const c of b.aerei) {
     c.x += c.vx; c.y += c.vy;
-    if (dist(c.x, c.y, centro, py + PH/2) < 17) { c.preso = true; hurt(t, 'Ahi! Un aeroplanino di Pagey!'); }
+    if (dist(c.x, c.y, centro, centroY()) < 17) { c.preso = true; hurt(t, 'Ahi! Un aeroplanino di Pagey!'); }
   }
   b.aerei = b.aerei.filter(c => !c.preso && c.x > -30 && c.x < W + 30 && c.y > -30 && c.y < 460);
   if (Math.abs(centro - b.x) < 36 && py + PH > b.y - 95 && py < b.y) hurt(t, 'Ahi! Ti ha toccato Pagey!');
@@ -1013,7 +1014,7 @@ function aggiornaNuovo(t) {
     if (c.parte) { if (t < c.parte) continue; c.vy = v_pioggia(); }
     c.vy += c.g; c.x += c.vx; c.y += c.vy;
     if (c.rimbalzi > 0 && c.y > 428 && c.vy > 0) { c.y = 428; c.vy = -c.vy * 0.85; c.rimbalzi--; }
-    if (dist(c.x, c.y, centro, py + PH/2) < 17) { c.preso = true; hurt(t, 'Ahi! Ti ha colpito ' + nomeBossOra() + '!'); }
+    if (dist(c.x, c.y, centro, centroY()) < 17) { c.preso = true; hurt(t, 'Ahi! Ti ha colpito ' + nomeBossOra() + '!'); }
   }
   b.colpi = b.colpi.filter(c => !c.preso && c.x > -30 && c.x < W + 30 && c.y > -40 && c.y < 460);
   if (Math.abs(centro - b.x) < 36 && py + PH > b.y - 95 && py < b.y) hurt(t, 'Ahi! Ti ha toccato ' + nomeBossOra() + '!');
@@ -1094,6 +1095,8 @@ function aggiorna(t) {
   else { if (pad.sx < 0) ax -= SPD; if (pad.sx > 0) ax += SPD; }
   if (tocco.sx) ax = tocco.sx * SPD;
   if (ax) dir = ax > 0 ? 1 : -1;
+  accovacciato = onGround && (tocco.giu || (modo === 'tastiera' ? !!tasti['ArrowDown'] : padGiu));
+  if (accovacciato) ax = 0;                  // da abbassato ci si gira ma non si cammina
   vx = ax;
   px = Math.max(0, Math.min(W - PW, px + ax));
 
@@ -1221,14 +1224,14 @@ function aggiorna(t) {
   // piume e palle di neve
   piume.forEach(p => p.y += p.vy);
   piume = piume.filter(p => p.y < H + 20);
-  for (const p of piume) if (dist(p.x, p.y, px + PW/2, py + PH/2) < 16) { p.colpita = true; hurt(t, 'Ahi! Ti ha colpito una piuma!'); }
+  for (const p of piume) if (dist(p.x, p.y, px + PW/2, centroY()) < 16) { p.colpita = true; hurt(t, 'Ahi! Ti ha colpito una piuma!'); }
   piume = piume.filter(p => !p.colpita);
 
   palle.forEach(b => { b.x += b.vx; b.y += b.vy; if (!b.fuoco && !b.inchiostro && !b.laser && !b.magia && !b.spettro && !b.onda) b.vy += 0.15;
     if (b.rimb > 0 && b.y > 428 && b.vy > 0) { b.vy = -b.vy * 0.85; b.y = 428; b.rimb--; }          // le palle rimbalzano per terra
   });
   palle = palle.filter(b => b.y < 450 && b.x > -20 && b.x < W + 20);
-  for (const b of palle) if (dist(b.x, b.y, px + PW/2, py + PH/2) < 16) { b.colpita = true; hurt(t, b.meteora ? 'Ahi! Un meteorite!' : b.onda ? "Ahi! L'onda d'urto del gorilla!" : b.giocattolo ? 'Ahi! Una palla gigante!' : b.cristallo ? 'Ahi! Una scheggia di cristallo!' : b.dolce ? 'Ahi! Una caramella stregata!' : b.cannone ? 'Ahi! Una palla di cannone!' : b.spettro ? 'Uh! Una fiammella del Fantasma Re!' : b.magia ? 'Ahi! Una magia del mago cattivo!' : b.laser ? 'Ahi! Il raggio laser del robot!' : b.sputo ? 'Ahi! Il cammello ti ha sputato addosso!' : b.inchiostro ? "Ahi! Una nuvola d'inchiostro!" : b.fuoco ? 'Ahi! Una palla di fuoco!' : 'Ahi! Una palla di neve!'); }
+  for (const b of palle) if (dist(b.x, b.y, px + PW/2, centroY()) < 16) { b.colpita = true; hurt(t, b.meteora ? 'Ahi! Un meteorite!' : b.onda ? "Ahi! L'onda d'urto del gorilla!" : b.giocattolo ? 'Ahi! Una palla gigante!' : b.cristallo ? 'Ahi! Una scheggia di cristallo!' : b.dolce ? 'Ahi! Una caramella stregata!' : b.cannone ? 'Ahi! Una palla di cannone!' : b.spettro ? 'Uh! Una fiammella del Fantasma Re!' : b.magia ? 'Ahi! Una magia del mago cattivo!' : b.laser ? 'Ahi! Il raggio laser del robot!' : b.sputo ? 'Ahi! Il cammello ti ha sputato addosso!' : b.inchiostro ? "Ahi! Una nuvola d'inchiostro!" : b.fuoco ? 'Ahi! Una palla di fuoco!' : 'Ahi! Una palla di neve!'); }
   palle = palle.filter(b => !b.colpita);
 }
 
@@ -2725,7 +2728,11 @@ function disegnaMondo(t) {
   if (boss.attivo && boss.hp > 0) { if (boss.tipo === 'nuovo') disegnaNuovo(t); else if (boss.tipo === 'gufo') disegnaGufo(t); else if (boss.tipo === 'drago') disegnaDrago(t); else if (boss.tipo === 'piovra') disegnaPiovra(t); else if (boss.tipo === 'cammello') disegnaCammello(t); else if (boss.tipo === 'robot') disegnaRobot(t); else if (boss.tipo === 'mago') disegnaMago(t); else if (boss.tipo === 're') disegnaRe(t); else if (boss.tipo === 'capitano') disegnaCapitano(t); else if (boss.tipo === 'strega') disegnaStrega(t); else if (boss.tipo === 'golem') disegnaGolem(t); else if (boss.tipo === 'orso') disegnaOrso(t); else if (boss.tipo === 'gorilla') disegnaGorilla(t); else if (boss.tipo === 'nuvola') disegnaReNuvole(t); else if (boss.tipo === 'alberto') disegnaAlberto(t); else if (boss.tipo === 'pagey') disegnaPagey(t); else if (boss.tipo === 'boing') disegnaBoing(t); else disegnaYeti(t); }
   ctx.restore();
   shuriken.forEach(s => disegnaShuriken(s.x, s.y, t));
-  if (!(t < invincibileFino && Math.floor(t/100) % 2)) disegnaConiglio(px, py, t);
+  if (!(t < invincibileFino && Math.floor(t/100) % 2)) {
+    ctx.save();
+    if (accovacciato) { ctx.translate(px + PW/2, py + PH); ctx.scale(1.15, 0.65); ctx.translate(-px - PW/2, -py - PH); }
+    disegnaConiglio(px, py, t); ctx.restore();
+  }
 }
 
 // ---------- L'armadio: i vestiti dei nemici ----------
@@ -2915,8 +2922,8 @@ function disegna(t) {
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W/2 - 230, 96, 460, 28);
     ctx.fillStyle = '#fff'; ctx.font = '14px Arial'; ctx.textAlign = 'center';
     ctx.fillText(modo === 'tastiera'
-      ? 'Frecce: cammina e salta    0: lancia    in salto ↓: lancia giù'
-      : 'Levetta: cammina    A: salta    RT: lancia    in salto croce ↓: giù', W/2, 115);
+      ? 'Frecce: cammina e salta    ↓: abbassati    0: lancia    in salto ↓+0: giù'
+      : 'A: salta    RT: lancia    croce ↓: abbassati    in salto ↓+RT: giù', W/2, 115);
     ctx.textAlign = 'left';
   }
   if (msg && performance.now() < msgFino) {
@@ -3055,7 +3062,7 @@ function disegnaScelta(t) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe14d'; ctx.font = 'bold 32px Arial';
   ctx.fillText('Come vuoi giocare?', W/2, 110);
   const opzioni = [
-    { x: 70,  nome: 'TASTIERA',   righe: ['Frecce = cammina', 'Freccia su = salta', '0 = lancia (in salto ↓ = giù)'] },
+    { x: 70,  nome: 'TASTIERA',   righe: ['Frecce = cammina', 'Freccia su = salta', '↓ = abbassati, 0 = lancia'] },
     { x: 340, nome: 'CONTROLLER', righe: ['Levetta = cammina', 'A = salta', 'RT = lancia lo shuriken'] }
   ];
   opzioni.forEach((o, i) => {
