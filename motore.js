@@ -8,6 +8,8 @@ let inPausa = false, inizioPausa = 0, tempoFermo = 0;
 performance.now = () => (inPausa ? inizioPausa : oraVera()) - tempoFermo;
 function mettiPausa() { if (!inPausa) { inizioPausa = oraVera(); inPausa = true; for (const k in tasti) tasti[k] = false; } }
 function riprendi() { if (inPausa) { tempoFermo += oraVera() - inizioPausa; inPausa = false; } }
+const tocco = { attivo: false, sx: 0 };      // comandi da telefono (schermo.js); sx: -1 sinistra, 1 destra
+const testoTocco = x => !tocco.attivo ? x : x.replace('Premi INVIO o clicca', 'Tocca per riprovare').replace(/Premi (INVIO( \(o A\))?|P)/, 'Tocca');
 const canvas = document.getElementById('gioco');
 const ctx = canvas.getContext('2d');
 const W = canvas.width, H = canvas.height;
@@ -89,7 +91,7 @@ let musicaAttiva = true, musicaTema = 'bosco', musicaStep = 0, musicaProssima = 
 
 function audioPronto() {
   if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
-  if (audio.state === 'suspended') audio.resume();
+  if (audio.state !== 'running') audio.resume();
   return audio;
 }
 function suonaNota(freq, quando, durata, tipo, vol) {
@@ -138,7 +140,7 @@ function pianificaMusica() {
   }
 }
 // il browser fa partire i suoni solo dopo un tasto premuto o un clic: li sblocchiamo al primo
-['keydown', 'pointerdown', 'mousedown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => audioPronto(), true));
+['keydown', 'pointerdown', 'mousedown', 'touchstart', 'touchend', 'click'].forEach(ev => window.addEventListener(ev, () => audioPronto(), true));
 function temaMusica(sc) { return sc.nuovo ? 'caramelle' : sc.parco ? 'caramelle' : sc.scuola ? 'fabbrica' : sc.festa ? 'caramelle' : sc.nuvole ? 'nuvole' : sc.spazio ? 'spazio' : sc.fabbrica ? 'fabbrica' : sc.miniera ? 'miniera' : sc.caramelle ? 'caramelle' : sc.pirati ? 'pirati' : sc.castello ? 'castello' : sc.guerra ? 'guerra' : sc.futuro ? 'futuro' : sc.deserto ? 'deserto' : sc.mare ? 'mare' : sc.vulcano ? 'vulcano' : sc.inverno ? 'neve' : 'bosco'; }
 function avviaMusica(tema) {
   musicaTema = tema; musicaStep = 0; musicaProssima = 0;
@@ -272,7 +274,7 @@ function disegnaStoria() {
   ctx.fillStyle = '#0b140e'; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe14d'; ctx.font = 'bold 36px Arial'; ctx.fillText('La storia', W/2, 110);
   ctx.fillStyle = '#ffffff'; ctx.font = '19px Arial'; STORIA.forEach((frase, i) => ctx.fillText(frase, W/2, 200 + i*44));
-  ctx.fillStyle = '#9bd66b'; ctx.font = 'bold 18px Arial'; ctx.fillText('Premi INVIO per combattere', W/2, 400); ctx.textAlign = 'left';
+  ctx.fillStyle = '#9bd66b'; ctx.font = 'bold 18px Arial'; ctx.fillText(testoTocco('Premi INVIO per combattere'), W/2, 400); ctx.textAlign = 'left';
 }
 function caricaScenario(n) {
   scenario = n; const sc = SCENARI[n]; piatt = sc.piattaforme;
@@ -312,7 +314,7 @@ function caricaScenario(n) {
 function avanza() {
   if (stato === 'storia') { storiaVista = true; caricaScenario(0); return; }
   if (stato === 'gioco' && inDialogo) { dialogoInizio = -1e9; return; }
-  if (stato === 'titolo') { if (modoFissato) iniziaOMenu(); else { stato = 'scelta'; sceltaIdx = modo === 'controller' ? 1 : 0; } }
+  if (stato === 'titolo') { if (modoFissato || tocco.attivo) iniziaOMenu(); else { stato = 'scelta'; sceltaIdx = modo === 'controller' ? 1 : 0; } }
   else if (stato === 'scelta') { modo = sceltaIdx === 1 ? 'controller' : 'tastiera'; suonoScelta(); iniziaOMenu(); }
   else if (stato === 'livelli') avviaLivelloSelezionato();
   else if (stato === 'passaggio') { stato = 'teletrasporto'; tele0 = performance.now(); teleParti = false; suonoTeletrasporto(); }
@@ -347,7 +349,8 @@ window.addEventListener('keydown', e => {
   if (stato === 'gioco' && modo === 'tastiera') {
     tasti[e.key] = true;
     if (e.key === 'ArrowUp' && !e.repeat) salta();
-    if (e.key === '0' && !e.repeat) lancia();
+    if (e.key === '0' && !e.repeat) lancia(tasti['ArrowDown'] && !onGround);
+    if (e.key === 'ArrowDown' && !e.repeat) lancia(true);     // freccia giù in salto
   }
 });
 canvas.addEventListener('wheel', e => { if (stato === 'livelli') { e.preventDefault(); cambiaPagina(e.deltaY > 0 ? 1 : -1); } }, { passive: false });
@@ -362,14 +365,14 @@ canvas.addEventListener('click', e => {
   }
   const r = ARMADIO_RECT;
   if ((stato === 'titolo' || stato === 'livelli') && mx > r.x && mx < r.x + r.w && my > r.y && my < r.y + r.h) { apriArmadio(); return; }
-  if (stato === 'gioco' && mx > RIP_RECT.x - 4 && mx < RIP_RECT.x + RIP_RECT.w + 4 && my > RIP_RECT.y && my < RIP_RECT.y + RIP_RECT.h + 14) { ricomincia(); return; }
-  if (mostraX() && mx > X_RECT.x && mx < X_RECT.x + X_RECT.w && my > X_RECT.y && my < X_RECT.y + X_RECT.h + 14) { esci(); return; }
+  if (stato === 'gioco' && !tocco.attivo && mx > RIP_RECT.x - 4 && mx < RIP_RECT.x + RIP_RECT.w + 4 && my > RIP_RECT.y && my < RIP_RECT.y + RIP_RECT.h + 14) { ricomincia(); return; }
+  if (mostraX() && !tocco.attivo && mx > X_RECT.x && mx < X_RECT.x + X_RECT.w && my > X_RECT.y && my < X_RECT.y + X_RECT.h + 14) { esci(); return; }
   if (stato === 'scelta') { if (my > 170 && my < 320) { sceltaIdx = mx < W/2 ? 0 : 1; avanza(); } }
   else if (stato === 'livelli') {
     if (mx > GIU_RECT.x && mx < GIU_RECT.x + GIU_RECT.w && my > GIU_RECT.y && my < GIU_RECT.y + GIU_RECT.h) { cambiaPagina(1); return; }
     if (mx > SU_RECT.x && mx < SU_RECT.x + SU_RECT.w && my > SU_RECT.y && my < SU_RECT.y + SU_RECT.h) { cambiaPagina(-1); return; }
     const k = paginaCorrente() * PER_PAGINA + Math.floor((mx - 5) / 90); if (my > 150 && my < 340 && mx >= 5 && k < Math.min(NUM_LIVELLI, (paginaCorrente() + 1) * PER_PAGINA) && (mx - 5) % 90 < 84) { livelloSel = k; avanza(); } }
-  else if (stato !== 'gioco') avanza();
+  else if (stato !== 'gioco' || inDialogo) avanza();     // un tocco salta anche il dialogo
 });
 
 // ---------- Controller (gamepad) ----------
@@ -393,7 +396,9 @@ function leggiController() {
   if (stato === 'gioco') {
     if (modo === 'controller') {
       if (salto && !padPrev.salto) salta();
-      if (lancio && !padPrev.lancio) lancia();
+      const giu = b(13) || (gp.axes[1] || 0) > 0.5;
+      if (lancio && !padPrev.lancio) lancia(giu && !onGround);
+      if (b(13) && !padPrev.giu) lancia(true);
     }
   } else {
     if (stato === 'scelta' && sx !== 0 && padPrev.sx === 0) cambiaScelta();
@@ -414,12 +419,13 @@ function salta() {
   else if (staAtterrando || !airOk) memoriaSalto = BUFFER_SALTO;           // me lo ricordo per l'atterraggio
   else if (airOk) { vy = -SALTO * 0.85; airOk = false; suonoSalto(); }
 }
-function lancia() {
-  if (stato !== 'gioco') return;
+function lancia(giu) {                       // giu = true: lo shuriken va in basso (solo in salto)
+  if (stato !== 'gioco' || (giu && onGround)) return;
   const adesso = performance.now();
   if (adesso - ultimoLancio < 350) return;
   ultimoLancio = adesso;
-  shuriken.push({ x: px + PW/2 + dir*14, y: py + PH/2 - 4, vx: dir * 7, x0: px + PW/2 });
+  if (giu) shuriken.push({ x: px + PW/2, y: py + PH, vx: 0, vy: 8, x0: px + PW/2, y0: py + PH });
+  else shuriken.push({ x: px + PW/2 + dir*14, y: py + PH/2 - 4, vx: dir * 7, x0: px + PW/2 });
   suonoLancio();
 }
 
@@ -443,6 +449,7 @@ function suonoStelle(stelle) {                          // un "din" per ogni ste
 }
 // ---------- Scintille e scossa ----------
 let scintille = [], scossaFino = 0;
+let fermoFino = 0, lampo = null;      // quando colpisci il boss: un attimo di fermo immagine e un lampo
 function scoppia(x, y, quante) {
   const ora = performance.now();
   scintille = scintille.filter(s => ora - s.t0 < s.vita);
@@ -458,6 +465,10 @@ function disegnaScintille(t) {
     ctx.fillRect(s.x + s.vx*e - 2, s.y + s.vy*e + 0.0002*e*e - 2, 4, 4);
   }
   ctx.globalAlpha = 1;
+  if (lampo && t < lampo.fino) {                    // il lampo del colpo, piccolo per non dare fastidio agli occhi
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.beginPath(); ctx.arc(lampo.x, lampo.y, 18, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(lampo.x, lampo.y, Math.max(1, 26 + (110 - (lampo.fino - t)) * 0.2), 0, 7); ctx.stroke();
+  }
 }
 const FIN_DI_VITA = 1;                   // con quanti cuori (o meno) i bordi diventano rossi
 const OGNI_BATTITO = 900;                // millisecondi tra un "tum-tum" e l'altro
@@ -1081,6 +1092,7 @@ function aggiorna(t) {
   let ax = 0;
   if (modo === 'tastiera') { if (tasti['ArrowLeft']) ax -= SPD; if (tasti['ArrowRight']) ax += SPD; }
   else { if (pad.sx < 0) ax -= SPD; if (pad.sx > 0) ax += SPD; }
+  if (tocco.sx) ax = tocco.sx * SPD;
   if (ax) dir = ax > 0 ? 1 : -1;
   vx = ax;
   px = Math.max(0, Math.min(W - PW, px + ax));
@@ -1110,8 +1122,8 @@ function aggiorna(t) {
   cuoriCaduti = cuoriCaduti.filter(c => !c.preso);
 
   // shuriken
-  shuriken.forEach(s => s.x += s.vx);
-  shuriken = shuriken.filter(s => s.x > -20 && s.x < W + 20 && !(Math.abs(s.x - s.x0) > GITTATA));
+  shuriken.forEach(s => { s.x += s.vx; s.y += s.vy || 0; });
+  shuriken = shuriken.filter(s => s.x > -20 && s.x < W + 20 && !(Math.abs(s.x - s.x0) > GITTATA) && !(s.vy && (s.y - s.y0 > GITTATA || s.y > 450)));
   for (const s of shuriken) {
     if (boss.attivo && boss.hp > 0) {
       const colpitoBoss = boss.tipo === 'nuovo'
@@ -1149,6 +1161,8 @@ function aggiorna(t) {
         s.colpito = true; boss.hp--; boss.flashFino = t + 150; suonoColpo(); punteggio += 50;
         if (boss.hp === Math.floor(boss.hpMax / 2) && !['alberto', 'boing'].includes(boss.tipo)) { msg = nomeBossOra() + ' si arrabbia!'; msgFino = performance.now() + 1800; suonoSconfitta(); }
         scossaFino = t + 160; scoppia(s.x, s.y, boss.hp <= 0 ? 60 : 8);
+        lampo = { x: s.x, y: s.y, fino: t + 110 };
+        if (boss.hp > 0) fermoFino = oraVera() + FERMO_COLPO;
         if (boss.hp <= 0) {
           suonoVittoria();
           punteggio += 500 + vite * 100;          // premio per il boss + 100 per ogni cuore rimasto
@@ -1223,7 +1237,7 @@ function disegnaSfondoBosco(t) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#1d3b2a'); g.addColorStop(1, '#3a6b3e');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#f4f1c8'; ctx.beginPath(); ctx.arc(560, 70, 26, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f4f1c8'; ctx.beginPath(); ctx.arc(468, 92, 26, 0, 7); ctx.fill();
   ctx.fillStyle = '#14291c';
   for (let i = 0; i < 9; i++) {
     const x = i*75 + 20;
@@ -2803,7 +2817,7 @@ function disegnaArmadio(t) {
 function disegnaCartelli() {                                  // cartelli di aiuto, solo nel livello 1
   if (LIVELLO_NUM !== 1) return;
   const tastiera = modo === 'tastiera';
-  [[110, 'CAMMINA', tastiera ? '\u2190 \u2192' : 'levetta'], [320, 'SALTA', tastiera ? '\u2191 (2 volte!)' : 'A (2 volte!)'], [530, 'LANCIA', tastiera ? 'tasto 0' : 'RT']].forEach(([x, cosa, tasto]) => {
+  [[110, 'CAMMINA', tocco.attivo ? '◀ ▶' : tastiera ? '\u2190 \u2192' : 'levetta'], [320, 'SALTA', tocco.attivo ? '▲ (2 volte!)' : tastiera ? '\u2191 (2 volte!)' : 'A (2 volte!)'], [530, 'LANCIA', tocco.attivo ? '✦ LANCIA' : tastiera ? 'tasto 0' : 'RT']].forEach(([x, cosa, tasto]) => {
     ctx.fillStyle = '#5a3818'; ctx.fillRect(x - 4, 215, 8, 40);
     ctx.fillStyle = '#c99a5b'; ctx.fillRect(x - 62, 170, 124, 50); ctx.strokeStyle = '#5a3818'; ctx.lineWidth = 3; ctx.strokeRect(x - 62, 170, 124, 50);
     ctx.textAlign = 'center'; ctx.fillStyle = '#2a1808'; ctx.font = 'bold 14px Arial'; ctx.fillText(cosa, x, 189); ctx.font = 'bold 16px Arial'; ctx.fillText(tasto, x, 211);
@@ -2823,7 +2837,7 @@ function disegnaTitolo(t) {
   ctx.save(); ctx.translate(W/2 - 33, 305); ctx.scale(3, 3); disegnaConiglio(0, 0, t); ctx.restore();   // il coniglio, ingrandito
   ctx.globalAlpha = 0.55 + 0.45 * Math.sin(t/350);                  // la scritta piccola lampeggia piano
   ctx.fillStyle = '#ffffff'; ctx.font = '18px Arial';
-  ctx.fillText('Premi INVIO (o A) per start', W/2, 448);
+  ctx.fillText(testoTocco('Premi INVIO (o A) per start'), W/2, 448);
   ctx.globalAlpha = 1; ctx.textAlign = 'left';
 }
 function disegna(t) {
@@ -2836,7 +2850,7 @@ function disegna(t) {
     if (stato === 'titolo') { if (LIVELLO_NUM === 1) disegnaTitolo(t); else schermataTitolo(); }
     else if (stato === 'livelli') disegnaLivelli(t);
     else disegnaScelta(t);
-    if (mostraX()) disegnaX();
+    if (mostraX() && !tocco.attivo) disegnaX();
     if (stato !== 'scelta') disegnaBottoneArmadio();
     return;
   }
@@ -2894,15 +2908,15 @@ function disegna(t) {
   ctx.font = '12px Arial'; ctx.fillStyle = sc.inverno ? '#10243a' : 'rgba(255,255,255,0.8)'; ctx.textAlign = 'left';
   if (!sc.inverno) { ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3; ctx.lineJoin = 'round'; }
   const scritta = (testo, y) => { if (!sc.inverno) ctx.strokeText(testo, 10, y); ctx.fillText(testo, 10, y); };
-  scritta('♪ Musica: ' + (!musicaAttiva ? 'spenta' : (audio && audio.state === 'running') ? 'accesa' : 'premi un tasto per sentirla') + (modo === 'tastiera' ? ' (tasto M)' : ' (tasto Y)'), H - 10);
-  if (stato === 'gioco') scritta(modo === 'tastiera' ? 'R = ricomincia il livello    P = pausa' : 'X = ricomincia il livello', H - 26);
+  if (!tocco.attivo) scritta('♪ Musica: ' + (!musicaAttiva ? 'spenta' : (audio && audio.state === 'running') ? 'accesa' : 'premi un tasto per sentirla') + (modo === 'tastiera' ? ' (tasto M)' : ' (tasto Y)'), H - 10);
+  if (stato === 'gioco' && !tocco.attivo) scritta(modo === 'tastiera' ? 'R = ricomincia il livello    P = pausa' : 'X = ricomincia il livello', H - 26);
 
-  if (stato === 'gioco' && performance.now() - avvio < 8000) {
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W/2 - 230, H - 40, 460, 28);
+  if (stato === 'gioco' && !tocco.attivo && performance.now() - avvio < 8000) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(W/2 - 230, 96, 460, 28);
     ctx.fillStyle = '#fff'; ctx.font = '14px Arial'; ctx.textAlign = 'center';
     ctx.fillText(modo === 'tastiera'
-      ? 'Frecce = cammina    Freccia su = salta    0 = lancia lo shuriken'
-      : 'Levetta = cammina    A = salta    RT = lancia lo shuriken', W/2, H - 21);
+      ? 'Frecce: cammina e salta    0: lancia    in salto ↓: lancia giù'
+      : 'Levetta: cammina    A: salta    RT: lancia    in salto croce ↓: giù', W/2, 115);
     ctx.textAlign = 'left';
   }
   if (msg && performance.now() < msgFino) {
@@ -2940,8 +2954,8 @@ function disegna(t) {
     ctx.lineWidth = 6; ctx.strokeStyle = '#7a0019'; ctx.strokeText('SALVO PER UN PELO!', 0, 0); ctx.fillStyle = '#ffe14d'; ctx.fillText('SALVO PER UN PELO!', 0, 0); ctx.restore();
   }
   if (stato === 'perso') schermata('Ti hanno sconfitto', ['Non mollare: riprova questo livello!'], '#ff7a7a', 'Premi INVIO o clicca');
-  if (mostraX()) disegnaX();
-  if (stato === 'gioco') disegnaRiparti();
+  if (mostraX() && !tocco.attivo) disegnaX();
+  if (stato === 'gioco' && !tocco.attivo) disegnaRiparti();
 }
 
 function schermata(titolo, righe, colore, bottone) {
@@ -2952,7 +2966,7 @@ function schermata(titolo, righe, colore, bottone) {
   righe.forEach((r, i) => ctx.fillText(r, W/2, 200 + i*30));
   ctx.fillStyle = '#9bd66b'; ctx.fillRect(W/2 - 170, 320, 340, 50);
   ctx.fillStyle = '#000'; ctx.font = 'bold 18px Arial';
-  ctx.fillText(bottone || 'Premi INVIO', W/2, 351);
+  ctx.fillText(testoTocco(bottone || 'Premi INVIO'), W/2, 351);
   ctx.textAlign = 'left';
 }
 
@@ -3041,7 +3055,7 @@ function disegnaScelta(t) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe14d'; ctx.font = 'bold 32px Arial';
   ctx.fillText('Come vuoi giocare?', W/2, 110);
   const opzioni = [
-    { x: 70,  nome: 'TASTIERA',   righe: ['Frecce = cammina', 'Freccia su = salta', '0 = lancia lo shuriken'] },
+    { x: 70,  nome: 'TASTIERA',   righe: ['Frecce = cammina', 'Freccia su = salta', '0 = lancia (in salto ↓ = giù)'] },
     { x: 340, nome: 'CONTROLLER', righe: ['Levetta = cammina', 'A = salta', 'RT = lancia lo shuriken'] }
   ];
   opzioni.forEach((o, i) => {
@@ -3068,9 +3082,15 @@ MUSICHE.boss = MUSICA_BOSS;
 if (typeof MONDO !== 'undefined') TENUTE.nuovo = MONDO.tenuta;
 
 // ---------- Avvio ----------
+const PASSO = 1000 / 60;
+const FERMO_COLPO = 60;               // millesimi di secondo di fermo immagine: 0 per toglierlo
+let ultimoFrame = 0, tempoAccumulato = PASSO;
 function ciclo() {
+  const vero = oraVera();
+  if (ultimoFrame) tempoAccumulato += Math.min(vero - ultimoFrame, 100);
+  ultimoFrame = vero;
   const t = performance.now();
-  if (!inPausa) aggiorna(t);
+  while (tempoAccumulato > PASSO - 2) { tempoAccumulato -= PASSO; if (!inPausa && vero >= fermoFino) aggiorna(t); }   // 2 ms di tolleranza
   disegna(t);
   if (inPausa) disegnaPausa();
   requestAnimationFrame(ciclo);
@@ -3078,7 +3098,7 @@ function ciclo() {
 function disegnaPausa() {
   ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffe14d'; ctx.font = 'bold 44px Arial'; ctx.fillText('PAUSA', W/2, 225);
-  ctx.fillStyle = '#fff'; ctx.font = '18px Arial'; ctx.fillText('Premi P per continuare', W/2, 265); ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff'; ctx.font = '18px Arial'; ctx.fillText(testoTocco('Premi P per continuare'), W/2, 265); ctx.textAlign = 'left';
 }
 caricaProgressi();
 caricaScenario(0); stato = 'titolo';
