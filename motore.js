@@ -2885,7 +2885,7 @@ function disegna(t) {
   ctx.fillText('Punti: ' + punteggio, W/2, 24); ctx.textAlign = 'right';
   if (fase === 'nemici') {
     ctx.fillStyle = colTesto; ctx.font = 'bold 16px Arial';
-    ctx.font = 'bold 14px Arial'; ctx.fillText('Ondata ' + ondata + '/' + ONDATE + '  ' + sc.nomeNemici + ': ' + (nemici.length + Math.max(0, QUANTI_MINIONS - (ondata - (inDialogo ? 1 : 0)) * 3)), W - 116, 28);
+    ctx.font = 'bold 14px Arial'; ctx.fillText('Ondata ' + ondata + '/' + ONDATE + '  ' + sc.nomeNemici + ': ' + (nemici.length + Math.max(0, QUANTI_MINIONS - (ondata - (inDialogo ? 1 : 0)) * 3)), W - 116, 46);
   } else {
     ctx.fillStyle = colTesto; ctx.font = 'bold 14px Arial';
     ctx.fillText(sc.nomeBoss, W - 116, 18);

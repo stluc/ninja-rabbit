@@ -36,22 +36,27 @@
     .tocco #croce { place-self: end start; margin: 0 0 24px 8px; }
     .tocco #azioni { place-self: end; margin: 0 8px 24px 0; max-width: calc(2 * var(--tasto) + 14px); }
   }
+  /* telefono sdraiato: il gioco copre tutto lo schermo e i pulsanti stanno sopra, trasparenti */
   @media (orientation: landscape) {
-    .tocco { grid-template: "menu gioco ." auto "croce gioco azioni" 1fr / minmax(var(--col), 1fr) auto minmax(var(--col), 1fr); }
-    .tocco #gioco { width: min(100vw - 2 * var(--col), 100dvh * 4 / 3); align-self: center; }
-    .tocco #menu { margin-top: 8px; gap: 3px; }
-    .tocco #menu button { width: 34px; height: 40px; }
-    .tocco #croce { place-self: end center; margin-bottom: 20px; }
-    .tocco #croce button { width: min(var(--tasto), var(--col) / 2 - 4px); }
-    .tocco #azioni { place-self: end center; flex-direction: column; flex-wrap: nowrap; margin-bottom: 12px; gap: 10px; }
-    .tocco { --tasto: clamp(58px, 17vmin, 92px); }
+    .tocco { --tasto: clamp(52px, 15vmin, 80px); padding: 0; }
+    .tocco #gioco { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; box-shadow: none; }
+    .tocco #menu, .tocco #croce, .tocco #azioni { position: fixed; z-index: 1; }
+    .tocco #menu { top: 17%; right: calc(env(safe-area-inset-right) + 6px); gap: 6px; }
+    .tocco #menu button { width: 36px; height: 36px; background: rgba(0,0,0,0.35); }
+    .tocco #croce { left: calc(env(safe-area-inset-left) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
+    .tocco #azioni { right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px); flex-wrap: wrap-reverse; width: calc(2 * var(--tasto) + 10px); gap: 10px; }
+    .tocco #croce button, .tocco #azioni button { background: rgba(0,0,0,0.06); border-color: rgba(255,255,255,0.55); color: rgba(255,255,255,0.7); text-shadow: 0 0 3px #000; }
+    .tocco #croce button.premuto, .tocco #azioni button.premuto { background: rgba(255,255,255,0.42); }
   }
+  #avviso { position: fixed; z-index: 2; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(80vw, 380px); padding: 14px; border-radius: 10px;
+    background: rgba(0,0,0,0.9); border: 2px solid #9bd66b; color: #fff; font: 15px/1.4 Arial, sans-serif; text-align: center; }
+  #avviso[hidden] { display: none; }
   </style>`);
   document.body.insertAdjacentHTML('beforeend', `<div id="comandi">
-    <div id="menu"><button id="esci" aria-label="Esci">✕</button><button id="riparti" aria-label="Ricomincia">↻</button><button id="pausa" aria-label="Pausa">II</button><button id="musica" aria-label="Musica">♪</button></div>
+    <div id="menu"><button id="esci" aria-label="Esci">✕</button><button id="riparti" aria-label="Ricomincia">↻</button><button id="pausa" aria-label="Pausa">II</button><button id="musica" aria-label="Musica">♪</button><button id="intero" aria-label="Schermo intero">⛶</button></div>
     <div id="croce"><button aria-label="Sinistra">◀</button><button aria-label="Destra">▶</button></div>
     <div id="azioni"><button id="lancia">✦<span>LANCIA</span></button><button id="salta">▲<span>SALTA</span></button><button id="giu">▼<span>GIÙ</span></button></div>
-  </div>`);
+  </div><p id="avviso" hidden></p>`);
 
   // quando il gioco è grande il disegno ha più puntini, così resta nitido
   function nitido() {
@@ -73,6 +78,30 @@
   usaTocco(matchMedia('(hover: none) and (pointer: coarse)').matches);
   window.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') usaTocco(true); }, true);
   window.addEventListener('keydown', () => usaTocco(false), true);
+
+  // ---------- Schermo intero ----------
+  // Il browser lo permette solo quando giri il telefono o quando tocchi. iPhone non lo permette alle pagine web.
+  const radice = document.documentElement, chiedi = radice.requestFullscreen || radice.webkitRequestFullscreen;
+  const inIntero = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const comeApp = navigator.standalone || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;   // aperto dall'icona
+  const sdraiato = matchMedia('(orientation: landscape)');
+  let nonVoglio = sessionStorage.getItem('niente-intero') === '1';             // chi esce col pulsante non viene rimesso dentro
+  const scegli = no => { nonVoglio = no; sessionStorage.setItem('niente-intero', no ? '1' : '0'); };
+  function intero() {
+    if (!chiedi || comeApp || inIntero()) return;
+    try { const r = chiedi.call(radice, { navigationUI: 'hide' }); if (r) r.catch(() => {}); } catch (e) {}
+  }
+  sdraiato.addEventListener('change', e => { if (e.matches && tocco.attivo) { scegli(false); intero(); } });
+  // cambiando livello la pagina è nuova e lo schermo intero si perde: torna al primo tocco
+  window.addEventListener('pointerup', e => { if (e.pointerType === 'touch' && sdraiato.matches && !nonVoglio && !e.target.closest('#intero')) intero(); }, true);
+  el('intero').hidden = !!comeApp;
+  el('intero').addEventListener('click', () => {
+    if (inIntero()) { scegli(true); (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    if (chiedi) { scegli(false); intero(); return; }
+    const a = el('avviso');
+    a.textContent = 'Su iPhone: tocca Condividi e poi "Aggiungi alla schermata Home". Apri il gioco dalla nuova icona.';
+    a.hidden = false; setTimeout(() => a.hidden = true, 6000);
+  });
 
   // il dito può scivolare da una freccia all'altra senza staccarsi
   const croce = el('croce'), [sinistra, destra] = croce.children;

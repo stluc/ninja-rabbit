@@ -1,0 +1,10 @@
+{
+  "name": "Ninja Rabbit",
+  "short_name": "Ninja Rabbit",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0b140e",
+  "theme_color": "#0b140e",
+  "icons": [{ "src": "icona.png", "sizes": "512x512", "type": "image/png" }]
+}
