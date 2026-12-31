@@ -36,16 +36,19 @@
     .tocco #croce { place-self: end start; margin: 0 0 24px 8px; }
     .tocco #azioni { place-self: end; margin: 0 8px 24px 0; max-width: calc(2 * var(--tasto) + 14px); }
   }
-  /* telefono sdraiato: il gioco copre tutto lo schermo e i pulsanti stanno sopra, trasparenti */
+  /* telefono sdraiato: il gioco è alto quanto lo schermo, senza deformarsi; i pulsanti stanno nelle fasce ai lati */
   @media (orientation: landscape) {
-    .tocco { --tasto: clamp(52px, 15vmin, 80px); padding: 0; }
-    .tocco #gioco { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; aspect-ratio: auto; box-shadow: none; }
+    .tocco { --tasto: clamp(52px, 17vmin, 80px); --fascia: max(0px, (100vw - 100vh * 4 / 3) / 2); padding: 0; }
+    @supports (height: 100dvh) { .tocco { --fascia: max(0px, (100vw - 100dvh * 4 / 3) / 2); } }
+    .tocco #gioco { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(100vw, 100vh * 4 / 3); width: min(100vw, 100dvh * 4 / 3); height: auto; box-shadow: 0 0 0 1px #9bd66b; }
     .tocco #menu, .tocco #croce, .tocco #azioni { position: fixed; z-index: 1; }
-    .tocco #menu { top: 17%; right: calc(env(safe-area-inset-right) + 6px); gap: 6px; }
-    .tocco #menu button { width: 36px; height: 36px; background: rgba(0,0,0,0.35); }
-    .tocco #croce { left: calc(env(safe-area-inset-left) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
-    .tocco #azioni { right: calc(env(safe-area-inset-right) + 10px); bottom: calc(env(safe-area-inset-bottom) + 10px); flex-wrap: wrap-reverse; width: calc(2 * var(--tasto) + 10px); gap: 10px; }
-    .tocco #croce button, .tocco #azioni button { background: rgba(0,0,0,0.06); border-color: rgba(255,255,255,0.55); color: rgba(255,255,255,0.7); text-shadow: 0 0 3px #000; }
+    .tocco #menu { top: calc(env(safe-area-inset-top) + 8px); right: calc(env(safe-area-inset-right) + 6px); gap: 6px; flex-wrap: wrap; justify-content: flex-end; width: max(120px, var(--fascia) - 12px); }
+    .tocco #menu button { width: 36px; height: 36px; }
+    .tocco #croce { left: calc(env(safe-area-inset-left) + 6px); bottom: calc(env(safe-area-inset-bottom) + 10px); }
+    .tocco #croce button { width: clamp(46px, var(--fascia) / 2 - 8px, var(--tasto)); }
+    .tocco #azioni { right: calc(env(safe-area-inset-right) + 6px); bottom: calc(env(safe-area-inset-bottom) + 10px); flex-wrap: wrap-reverse; width: calc(2 * var(--tasto) + 8px); gap: 8px; }
+    /* se le fasce sono strette i pulsanti finiscono un po' sopra il gioco: restano trasparenti */
+    .tocco #croce button, .tocco #azioni button { background: rgba(255,255,255,0.08); text-shadow: 0 0 3px #000; }
     .tocco #croce button.premuto, .tocco #azioni button.premuto { background: rgba(255,255,255,0.42); }
   }
   #avviso { position: fixed; z-index: 2; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(80vw, 380px); padding: 14px; border-radius: 10px;
