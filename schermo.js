@@ -3,6 +3,9 @@
 (function () {
   document.head.insertAdjacentHTML('beforeend', `<style>
   html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+  /* computer: il gioco riempie la finestra, senza deformarsi */
+  body:not(.tocco) { margin: 0; overflow: hidden; }
+  body:not(.tocco) #gioco { width: min(100vw - 6px, (100vh - 6px) * 4 / 3); height: auto; }
   #comandi, #croce, #azioni, #menu { display: none; }
   .tocco { --tasto: clamp(62px, 19vmin, 96px); --col: clamp(112px, 16vw, 160px); box-sizing: border-box; height: 100vh; height: 100dvh; margin: 0; overflow: hidden; display: grid;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -49,6 +52,17 @@
     <div id="croce"><button aria-label="Sinistra">◀</button><button aria-label="Destra">▶</button></div>
     <div id="azioni"><button id="lancia">✦<span>LANCIA</span></button><button id="salta">▲<span>SALTA</span></button><button id="giu">▼<span>GIÙ</span></button></div>
   </div>`);
+
+  // quando il gioco è grande il disegno ha più puntini, così resta nitido
+  function nitido() {
+    const scala = Math.max(1, Math.min(3, canvas.clientWidth * (window.devicePixelRatio || 1) / W));
+    const larghezza = Math.round(W * scala);
+    if (canvas.width === larghezza) return;
+    canvas.width = larghezza; canvas.height = Math.round(H * scala);
+    ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    disegna(performance.now());                          // cambiare misura cancella il disegno
+  }
+  new ResizeObserver(nitido).observe(canvas);
 
   const el = id => document.getElementById(id);
   function usaTocco(si) {
